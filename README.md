@@ -163,17 +163,25 @@ Frontend URL: `http://localhost:5173/`
 
 ## Screenshots
 
-Add screenshots of the following application features:
+### 1. RouteGuard Dashboard
+![RouteGuard Dashboard](screenshots/dashboard.png.jpeg)
 
-1. RouteGuard dashboard
-2. Journey planning form
-3. Route alternatives and map
-4. Weather checkpoint analysis
-5. 48-hour weather forecast
-6. Weather risk analysis
+### 2. Journey Planning
+![Journey Planning](screenshots/journey-planning.png.jpeg)
+
+### 3. Route Alternatives
+![Route Alternatives](screenshots/route-alternatives.png.jpeg)
+
+### 4. Weather Checkpoints
+![Weather Checkpoints](screenshots/weather-checkpoints.png.jpeg)
+
+### 5. Weather Monitoring
+![Weather Monitoring](screenshots/weather-monitoring.png.jpeg)
+
+### 6. Risk Analysis
+![Risk Analysis](screenshots/risk-analysis.png.jpeg)
 
 ## Future Enhancements
-
 - Integration of real-time road condition information.
 - Support for additional truck-specific restrictions.
 - Improved weather risk prediction models.
