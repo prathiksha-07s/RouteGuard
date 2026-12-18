@@ -3,7 +3,7 @@ import json
 import math
 import requests
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -23,8 +23,6 @@ OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 
 ROUTING_MODE = "heavy_truck"
 
-# Different routing preferences. These may produce different routes,
-# but the provider is not guaranteed to return three distinct routes.
 ROUTE_VARIANTS = [
     {"name": "Balanced", "type": "balanced"},
     {"name": "Shortest", "type": "short"},
@@ -77,17 +75,21 @@ def get_geoapify_api_key():
 
 def parse_departure_time(value):
     if not value:
-        raise ValueError("Please provide the departure date and time.")
+        raise ValueError(
+            "Please provide the departure date and time."
+        )
 
     try:
         departure = datetime.fromisoformat(value)
     except (ValueError, TypeError):
-        raise ValueError("Invalid departure date and time.")
+        raise ValueError(
+            "Invalid departure date and time."
+        )
 
     if departure.tzinfo is None:
         return departure.replace(tzinfo=INDIA_TZ)
 
-    return departure.astimezone(INDIA_TZ)
+    return departure
 
 
 def safe_float(value, default=None):
@@ -149,7 +151,6 @@ def geocode_location(location):
             f"Coordinates are outside valid limits for {location}."
         )
 
-    # Return GeoJSON order: [longitude, latitude].
     return [longitude, latitude]
 
 
@@ -168,8 +169,13 @@ def calculate_distance_miles(point1, point2):
     lat1 = math.radians(lat1)
     lat2 = math.radians(lat2)
 
-    delta_lat = math.radians(float(point2[1]) - float(point1[1]))
-    delta_lon = math.radians(float(point2[0]) - float(point1[0]))
+    delta_lat = math.radians(
+        float(point2[1]) - float(point1[1])
+    )
+
+    delta_lon = math.radians(
+        float(point2[0]) - float(point1[0])
+    )
 
     a = (
         math.sin(delta_lat / 2) ** 2
@@ -190,22 +196,18 @@ def calculate_distance_miles(point1, point2):
 # ============================================================
 
 def flatten_route_coordinates(geometry):
-    """
-    Geoapify returns route geometry as a MultiLineString.
-    Convert its ordered route legs into one coordinate list
-    for checkpoint generation.
-
-    The original GeoJSON geometry is preserved for the frontend.
-    """
-
     if not isinstance(geometry, dict):
-        raise ValueError("Invalid route geometry received.")
+        raise ValueError(
+            "Invalid route geometry received."
+        )
 
     geometry_type = geometry.get("type")
     raw_coordinates = geometry.get("coordinates", [])
 
     if not isinstance(raw_coordinates, list):
-        raise ValueError("Invalid route coordinates received.")
+        raise ValueError(
+            "Invalid route coordinates received."
+        )
 
     if geometry_type == "LineString":
         lines = [raw_coordinates]
@@ -245,7 +247,6 @@ def flatten_route_coordinates(geometry):
 
             coordinate = [longitude, latitude]
 
-            # Avoid duplicate points where two route legs meet.
             if flattened and (
                 math.isclose(
                     flattened[-1][0],
@@ -271,10 +272,6 @@ def flatten_route_coordinates(geometry):
 
 
 def route_geometry_signature(coordinates):
-    """
-    Create a compact signature to identify duplicate routes.
-    """
-
     if not coordinates:
         return ()
 
@@ -285,7 +282,8 @@ def route_geometry_signature(coordinates):
     else:
         indexes = [
             round(
-                index * (len(coordinates) - 1) / (sample_count - 1)
+                index * (len(coordinates) - 1)
+                / (sample_count - 1)
             )
             for index in range(sample_count)
         ]
@@ -315,8 +313,6 @@ def request_geoapify_route(
             "Geoapify API key is not configured on the backend."
         )
 
-    # Geoapify expects latitude,longitude.
-    # Internal coordinates are stored as longitude,latitude.
     start_lat, start_lon = (
         start_coordinates[1],
         start_coordinates[0],
@@ -356,12 +352,13 @@ def request_geoapify_route(
 
 
 def get_route_distance_and_duration(properties):
-    """
-    Extract distance and time from Geoapify route properties.
-    """
+    distance_m = safe_float(
+        properties.get("distance")
+    )
 
-    distance_m = safe_float(properties.get("distance"))
-    duration_seconds = safe_float(properties.get("time"))
+    duration_seconds = safe_float(
+        properties.get("time")
+    )
 
     legs = properties.get("legs", [])
 
@@ -394,19 +391,11 @@ def get_route_distance_and_duration(properties):
 
 
 def collect_geoapify_routes(start_coordinates, end_coordinates):
-    """
-    Request multiple routing preferences and retain only
-    geometrically distinct routes.
-
-    This does not fabricate alternatives.
-    """
-
     collected = []
     signatures = set()
     errors = []
 
     for variant in ROUTE_VARIANTS:
-
         try:
             result = request_geoapify_route(
                 start_coordinates,
@@ -426,9 +415,13 @@ def collect_geoapify_routes(start_coordinates, end_coordinates):
                 geometry = feature.get("geometry", {})
                 properties = feature.get("properties", {})
 
-                coordinates = flatten_route_coordinates(geometry)
+                coordinates = flatten_route_coordinates(
+                    geometry
+                )
 
-                signature = route_geometry_signature(coordinates)
+                signature = route_geometry_signature(
+                    coordinates
+                )
 
                 if signature in signatures:
                     continue
@@ -498,15 +491,22 @@ def generate_route_checkpoints(
     geometry_distance = cumulative[-1]
 
     if geometry_distance <= 0:
-        raise ValueError("Invalid route geometry.")
+        raise ValueError(
+            "Invalid route geometry."
+        )
 
     if total_route_distance_miles is None:
         total_distance = geometry_distance
 
     else:
-        total_distance = float(total_route_distance_miles)
+        total_distance = float(
+            total_route_distance_miles
+        )
 
-        if not math.isfinite(total_distance) or total_distance <= 0:
+        if (
+            not math.isfinite(total_distance)
+            or total_distance <= 0
+        ):
             raise ValueError(
                 "Invalid routing-provider distance."
             )
@@ -534,7 +534,8 @@ def generate_route_checkpoints(
             and next_mile <= end_distance + 1e-7
         ):
             fraction = (
-                (next_mile - start_distance) / segment_distance
+                (next_mile - start_distance)
+                / segment_distance
             )
 
             fraction = min(1.0, max(0.0, fraction))
@@ -585,8 +586,12 @@ def generate_route_checkpoints(
 # WEATHER RISK CLASSIFICATION
 # ============================================================
 
-def classify_weather_risk(wind, rain, snowfall, load_weight):
-
+def classify_weather_risk(
+    wind,
+    rain,
+    snowfall,
+    load_weight,
+):
     wind = max(0.0, float(wind))
     rain = max(0.0, float(rain))
     snowfall = max(0.0, float(snowfall))
@@ -620,7 +625,6 @@ def classify_weather_risk(wind, rain, snowfall, load_weight):
         (0.5, "Moderate"),
     ])
 
-    # Cargo-load adjustments to wind risk.
     if wind >= 55:
         wind_risk = "No Travel"
 
@@ -700,7 +704,7 @@ def get_checkpoint_weather(
         "wind_speed_unit": "mph",
         "precipitation_unit": "inch",
         "snowfall_unit": "inch",
-        "timezone": "Asia/Kolkata",
+        "timezone": "GMT",
         "forecast_days": FORECAST_DAYS,
     }
 
@@ -712,7 +716,6 @@ def get_checkpoint_weather(
         )
 
         response.raise_for_status()
-
         data = response.json()
 
     except (requests.RequestException, ValueError) as error:
@@ -730,7 +733,9 @@ def get_checkpoint_weather(
 
     try:
         forecast_times = [
-            datetime.fromisoformat(value).replace(tzinfo=INDIA_TZ)
+            datetime.fromisoformat(value).replace(
+                tzinfo=timezone.utc
+            )
             for value in times
         ]
 
@@ -740,27 +745,31 @@ def get_checkpoint_weather(
         )
 
     if arrival_time.tzinfo is None:
-        arrival_time = arrival_time.replace(tzinfo=INDIA_TZ)
-
-    else:
-        arrival_time = arrival_time.astimezone(INDIA_TZ)
+        arrival_time = arrival_time.replace(
+            tzinfo=INDIA_TZ
+        )
 
     if departure_time.tzinfo is None:
-        departure_time = departure_time.replace(tzinfo=INDIA_TZ)
+        departure_time = departure_time.replace(
+            tzinfo=INDIA_TZ
+        )
 
-    else:
-        departure_time = departure_time.astimezone(INDIA_TZ)
+    arrival_utc = arrival_time.astimezone(
+        timezone.utc
+    )
+
+    departure_utc = departure_time.astimezone(
+        timezone.utc
+    )
 
     first_time = forecast_times[0]
     last_time = forecast_times[-1]
 
-    # Build a 48-hour forecast relative to departure.
     hourly_forecast = []
 
     for index, forecast_time in enumerate(forecast_times):
-
         difference_hours = (
-            forecast_time - departure_time
+            forecast_time - departure_utc
         ).total_seconds() / 3600
 
         if difference_hours < 0 or difference_hours > 48:
@@ -776,7 +785,11 @@ def get_checkpoint_weather(
 
         hour_offset = round(difference_hours)
 
-        if wind is None or rain is None or snowfall is None:
+        if (
+            wind is None
+            or rain is None
+            or snowfall is None
+        ):
             hourly_forecast.append({
                 "hour_offset": hour_offset,
                 "forecast_time": forecast_time.isoformat(),
@@ -789,9 +802,26 @@ def get_checkpoint_weather(
 
             continue
 
-        wind = float(wind)
-        rain = float(rain)
-        snowfall = float(snowfall)
+        wind = safe_float(wind)
+        rain = safe_float(rain)
+        snowfall = safe_float(snowfall)
+
+        if (
+            wind is None
+            or rain is None
+            or snowfall is None
+        ):
+            hourly_forecast.append({
+                "hour_offset": hour_offset,
+                "forecast_time": forecast_time.isoformat(),
+                "available": False,
+                "wind_mph": None,
+                "rain_inches": None,
+                "snowfall_inches": None,
+                "risk_level": "Unknown",
+            })
+
+            continue
 
         risk = classify_weather_risk(
             wind,
@@ -810,8 +840,7 @@ def get_checkpoint_weather(
             "risk_level": risk["overall_risk"],
         })
 
-    # Check if the arrival is inside forecast coverage.
-    if arrival_time < first_time or arrival_time > last_time:
+    if arrival_utc < first_time or arrival_utc > last_time:
         return {
             "available": False,
             "reason": (
@@ -827,14 +856,18 @@ def get_checkpoint_weather(
     closest_index = min(
         range(len(forecast_times)),
         key=lambda index: abs(
-            (forecast_times[index] - arrival_time).total_seconds()
+            (
+                forecast_times[index] - arrival_utc
+            ).total_seconds()
         ),
     )
 
     forecast_time = forecast_times[closest_index]
 
     difference = abs(
-        (forecast_time - arrival_time).total_seconds()
+        (
+            forecast_time - arrival_utc
+        ).total_seconds()
     )
 
     if difference > MAX_FORECAST_DIFFERENCE_SECONDS:
@@ -858,7 +891,11 @@ def get_checkpoint_weather(
     except (KeyError, IndexError, TypeError):
         wind = rain = snowfall = None
 
-    if wind is None or rain is None or snowfall is None:
+    if (
+        wind is None
+        or rain is None
+        or snowfall is None
+    ):
         return {
             "available": False,
             "reason": (
@@ -871,13 +908,34 @@ def get_checkpoint_weather(
             "hourly_forecast": hourly_forecast,
         }
 
+    wind = safe_float(wind)
+    rain = safe_float(rain)
+    snowfall = safe_float(snowfall)
+
+    if (
+        wind is None
+        or rain is None
+        or snowfall is None
+    ):
+        return {
+            "available": False,
+            "reason": (
+                "Weather measurements are invalid for this arrival time."
+            ),
+            "forecast_time": forecast_time.isoformat(),
+            "wind_mph": None,
+            "rain_inches": None,
+            "snowfall_inches": None,
+            "hourly_forecast": hourly_forecast,
+        }
+
     return {
         "available": True,
         "reason": None,
         "forecast_time": forecast_time.isoformat(),
-        "wind_mph": float(wind),
-        "rain_inches": float(rain),
-        "snowfall_inches": float(snowfall),
+        "wind_mph": wind,
+        "rain_inches": rain,
+        "snowfall_inches": snowfall,
         "hourly_forecast": hourly_forecast,
     }
 
@@ -891,36 +949,59 @@ def analyze_route_checkpoints(
     departure_time,
     duration_minutes,
     load_weight,
+    weather_cache=None,
 ):
     if not checkpoints:
         raise ValueError(
             "No route checkpoints were generated."
         )
 
-    total_distance = float(checkpoints[-1]["distance_miles"])
+    if weather_cache is None:
+        weather_cache = {}
+
+    total_distance = float(
+        checkpoints[-1]["distance_miles"]
+    )
 
     if total_distance <= 0:
-        raise ValueError("Invalid route distance.")
+        raise ValueError(
+            "Invalid route distance."
+        )
 
     analyzed = []
 
     for checkpoint in checkpoints:
-
         progress = (
-            checkpoint["distance_miles"] / total_distance
+            checkpoint["distance_miles"]
+            / total_distance
         )
 
         arrival_time = departure_time + timedelta(
             seconds=duration_minutes * 60 * progress
         )
 
-        weather = get_checkpoint_weather(
-            checkpoint["latitude"],
-            checkpoint["longitude"],
-            arrival_time,
-            departure_time,
-            load_weight,
+        cache_key = (
+            round(checkpoint["latitude"], 3),
+            round(checkpoint["longitude"], 3),
+            arrival_time.astimezone(
+                timezone.utc
+            ).strftime("%Y-%m-%dT%H"),
+            round(float(load_weight), 2),
         )
+
+        if cache_key in weather_cache:
+            weather = weather_cache[cache_key]
+
+        else:
+            weather = get_checkpoint_weather(
+                checkpoint["latitude"],
+                checkpoint["longitude"],
+                arrival_time,
+                departure_time,
+                load_weight,
+            )
+
+            weather_cache[cache_key] = weather
 
         if weather["available"]:
             risk = classify_weather_risk(
@@ -931,7 +1012,9 @@ def analyze_route_checkpoints(
             )
 
         else:
-            risk = create_unknown_weather_risk(load_weight)
+            risk = create_unknown_weather_risk(
+                load_weight
+            )
 
         analyzed.append({
             **checkpoint,
@@ -949,7 +1032,10 @@ def analyze_route_checkpoints(
 # ROUTE SUMMARY
 # ============================================================
 
-def calculate_route_summary(checkpoints, duration_minutes):
+def calculate_route_summary(
+    checkpoints,
+    duration_minutes,
+):
     risk_miles = {
         risk: 0.0
         for risk in RISK_ORDER
@@ -959,7 +1045,6 @@ def calculate_route_summary(checkpoints, duration_minutes):
     previous_distance = 0.0
 
     for checkpoint in checkpoints:
-
         current_distance = float(
             checkpoint["distance_miles"]
         )
@@ -979,11 +1064,14 @@ def calculate_route_summary(checkpoints, duration_minutes):
 
         previous_distance = current_distance
 
-    total_distance = sum(risk_miles.values())
+    total_distance = sum(
+        risk_miles.values()
+    )
 
     average_risk = (
         weighted_score / total_distance
-        if total_distance else 0.0
+        if total_distance
+        else 0.0
     )
 
     unknown_count = sum(
@@ -1046,10 +1134,23 @@ def recommend_best_route(routes):
     best = ranked[0]
     best["recommended"] = True
 
-    best["recommendation_reason"] = (
-        "Ranked by No Travel miles, Severe miles, High-risk miles, "
-        "Unknown-weather miles, average risk, then travel time."
-    )
+    unknown_miles = best["risk_summary"]["unknown_miles"]
+
+    if unknown_miles > 0:
+        best["recommendation_confidence"] = "Limited"
+        best["recommendation_reason"] = (
+            "This route ranks best under the configured risk priorities, "
+            "but some weather data is unavailable. Its safety cannot "
+            "be confirmed."
+        )
+    else:
+        best["recommendation_confidence"] = (
+            "Based on available forecast"
+        )
+        best["recommendation_reason"] = (
+            "Ranked by No Travel miles, Severe miles, High-risk miles, "
+            "Unknown-weather miles, average risk, then travel time."
+        )
 
     return best["route_id"]
 
@@ -1060,7 +1161,6 @@ def recommend_best_route(routes):
 
 @csrf_exempt
 def plan_route(request):
-
     if request.method != "POST":
         return api_error(
             "Only POST requests are allowed.",
@@ -1068,7 +1168,9 @@ def plan_route(request):
         )
 
     try:
-        data = json.loads(request.body or "{}")
+        data = json.loads(
+            request.body or "{}"
+        )
 
         source = data.get("source")
         destination = data.get("destination")
@@ -1094,7 +1196,9 @@ def plan_route(request):
         )
 
         try:
-            load_weight = float(data.get("load_weight"))
+            load_weight = float(
+                data.get("load_weight")
+            )
 
         except (TypeError, ValueError):
             return api_error(
@@ -1124,7 +1228,20 @@ def plan_route(request):
                 "Checkpoint interval must be 10, 25, or 50 miles."
             )
 
-        if not get_geoapify_api_key():
+        # ====================================================
+        # GEOAPIFY API KEY DIAGNOSTIC
+        # ====================================================
+
+        api_key = get_geoapify_api_key()
+
+        print(
+            "ROUTEGUARD REQUEST DIAGNOSTIC:",
+            "loaded =", bool(api_key),
+            "length =", len(api_key or ""),
+            "views_file =", __file__,
+        )
+
+        if not api_key:
             return api_error(
                 "Geoapify API key is not configured on the backend.",
                 500,
@@ -1142,9 +1259,12 @@ def plan_route(request):
 
         routes = []
 
+        # Reuse weather responses for matching checkpoint
+        # locations and estimated arrival hours in this request.
+        weather_cache = {}
+
         # Step 3: Analyse each distinct route.
         for raw_route in raw_routes:
-
             coordinates = raw_route["coordinates"]
             geometry = raw_route["geometry"]
 
@@ -1184,6 +1304,7 @@ def plan_route(request):
                 departure_time,
                 duration_minutes,
                 load_weight,
+                weather_cache,
             )
 
             risk_summary = calculate_route_summary(
@@ -1198,16 +1319,20 @@ def plan_route(request):
                 "route_name": f"Route {route_id}",
                 "route_strategy": raw_route["route_strategy"],
                 "distance_km": round(
-                    distance_m / 1000, 2
+                    distance_m / 1000,
+                    2,
                 ),
                 "distance_miles": round(
-                    route_distance_miles, 2
+                    route_distance_miles,
+                    2,
                 ),
                 "geometry_distance_miles": round(
-                    geometry_distance_miles, 2
+                    geometry_distance_miles,
+                    2,
                 ),
                 "duration_minutes": round(
-                    duration_minutes, 2
+                    duration_minutes,
+                    2,
                 ),
                 "geometry": geometry,
                 "coordinates": coordinates,
@@ -1223,8 +1348,10 @@ def plan_route(request):
                 404,
             )
 
-        # Step 4: Recommend the safest route.
-        recommended_route_id = recommend_best_route(routes)
+        # Step 4: Recommend the best available route.
+        recommended_route_id = recommend_best_route(
+            routes
+        )
 
         if len(routes) == 1:
             message = (
@@ -1277,7 +1404,6 @@ def plan_route(request):
         )
 
     except requests.HTTPError as error:
-
         status_code = (
             error.response.status_code
             if error.response is not None
@@ -1296,7 +1422,7 @@ def plan_route(request):
             details[:2000],
         )
 
-        if status_code == 401 or status_code == 403:
+        if status_code in (401, 403):
             return api_error(
                 "Geoapify rejected the API key. Check the "
                 "GEOAPIFY_API_KEY environment variable and its permissions.",
@@ -1352,7 +1478,10 @@ def plan_route(request):
 # ============================================================
 
 def weather_api(request):
-    city = request.GET.get("city", "").strip()
+    city = request.GET.get(
+        "city",
+        "",
+    ).strip()
 
     if not city:
         return api_error(
@@ -1360,6 +1489,14 @@ def weather_api(request):
         )
 
     try:
+        api_key = get_geoapify_api_key()
+
+        if not api_key:
+            return api_error(
+                "Geoapify API key is not configured on the backend.",
+                500,
+            )
+
         url = (
             "https://wttr.in/"
             + requests.utils.quote(city)
@@ -1421,7 +1558,10 @@ def weather_api(request):
 # ============================================================
 
 def risk_analysis(request):
-    city = request.GET.get("city", "").strip()
+    city = request.GET.get(
+        "city",
+        "",
+    ).strip()
 
     if not city:
         return api_error(
@@ -1591,7 +1731,7 @@ def checkpoint_weather(request):
                 "wind_speed_unit": "mph",
                 "precipitation_unit": "inch",
                 "snowfall_unit": "inch",
-                "timezone": "Asia/Kolkata",
+                "timezone": "GMT",
                 "forecast_days": FORECAST_DAYS,
             },
             timeout=20,

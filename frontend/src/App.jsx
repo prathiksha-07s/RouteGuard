@@ -15,6 +15,7 @@ import 'leaflet/dist/leaflet.css'
 import './App.css'
 
 const API = import.meta.env.VITE_API_URL;
+console.log("RouteGuard API URL:", API);
 
 const routeColors = ['#2563eb', '#16a34a', '#9333ea']
 
@@ -138,7 +139,7 @@ function App() {
     setForecastHour(0)
 
     try {
-      const response = await fetch(`${API}plan-route/`, {
+      const response = await fetch(`${API}/api/plan-route/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -207,7 +208,7 @@ function App() {
 
     try {
       const response = await fetch(
-        `${API}weather/?city=${encodeURIComponent(city)}`
+        `${API}/api/weather/?city=${encodeURIComponent(city)}`
       )
 
       const data = await response.json()
@@ -241,7 +242,7 @@ function App() {
 
     try {
       const response = await fetch(
-        `${API}risk-analysis/?city=${encodeURIComponent(city)}`
+        `${API}/api/risk-analysis/?city=${encodeURIComponent(city)}`
       )
 
       const data = await response.json()
