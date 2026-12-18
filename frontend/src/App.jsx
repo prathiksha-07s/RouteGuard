@@ -14,7 +14,7 @@ import {
 import 'leaflet/dist/leaflet.css'
 import './App.css'
 
-const API = 'http://127.0.0.1:8000/api/'
+const API = import.meta.env.VITE_API_URL;
 
 const routeColors = ['#2563eb', '#16a34a', '#9333ea']
 
@@ -101,9 +101,7 @@ function App() {
   const [riskError, setRiskError] = useState('')
   const [riskLoading, setRiskLoading] = useState(false)
 
-  // --------------------------------------------------
   // PLAN ROUTE
-  // --------------------------------------------------
 
   const handlePlanRoute = async () => {
     if (!source.trim() || !destination.trim()) {
@@ -193,9 +191,7 @@ function App() {
     }
   }
 
-  // --------------------------------------------------
   // CURRENT WEATHER
-  // --------------------------------------------------
 
   const fetchWeather = async () => {
     const city = destination.trim()
@@ -229,9 +225,7 @@ function App() {
     }
   }
 
-  // --------------------------------------------------
   // GENERAL RISK ANALYSIS
-  // --------------------------------------------------
 
   const fetchRiskAnalysis = async () => {
     const city = destination.trim()
@@ -265,9 +259,7 @@ function App() {
     }
   }
 
-  // --------------------------------------------------
   // SELECTED ROUTE AND CHECKPOINT FORECAST
-  // --------------------------------------------------
 
   const selectedRouteData = routes.find(
     route => route.route_id === selectedRoute
@@ -303,9 +295,7 @@ function App() {
     return summary
   }, [selectedForecast])
 
-  // --------------------------------------------------
   // USER INTERFACE
-  // --------------------------------------------------
 
   return (
     <div className="app">
@@ -355,50 +345,68 @@ function App() {
         <section className="route-card">
           <h2>Plan Your Journey</h2>
 
-          <label>Starting Location</label>
-          <input
-            type="text"
-            value={source}
-            onChange={e => setSource(e.target.value)}
-            placeholder="Enter starting location"
-          />
+          <div className="journey-form-grid">
 
-          <label>Destination</label>
-          <input
-            type="text"
-            value={destination}
-            onChange={e => setDestination(e.target.value)}
-            placeholder="Enter destination"
-          />
+            <div className="form-field">
+              <label>Starting Location</label>
+              <input
+                type="text"
+                value={source}
+                onChange={e => setSource(e.target.value)}
+                placeholder="Enter starting location"
+              />
+            </div>
 
-          <label>Departure Date and Time</label>
-          <input
-            type="datetime-local"
-            value={departureDateTime}
-            onChange={e => setDepartureDateTime(e.target.value)}
-          />
+            <div className="form-field">
+              <label>Destination</label>
+              <input
+                type="text"
+                value={destination}
+                onChange={e => setDestination(e.target.value)}
+                placeholder="Enter destination"
+              />
+            </div>
 
-          <label>Truck Load Weight (lb)</label>
-          <input
-            type="number"
-            min="1"
-            step="1"
-            value={loadWeight}
-            onChange={e => setLoadWeight(e.target.value)}
-            placeholder="Enter load weight in pounds"
-          />
+            <div className="form-field">
+              <label>Departure Date and Time</label>
+              <input
+                type="datetime-local"
+                value={departureDateTime}
+                onChange={e => setDepartureDateTime(e.target.value)}
+              />
+            </div>
 
-          <label>Weather Checkpoint Interval</label>
-          <select
-            value={checkpointInterval}
-            onChange={e => setCheckpointInterval(e.target.value)}
+            <div className="form-field">
+              <label>Truck Load Weight (lb)</label>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={loadWeight}
+                onChange={e => setLoadWeight(e.target.value)}
+                placeholder="Enter load weight in pounds"
+              />
+            </div>
+
+            <div className="form-field full-width">
+              <label>Weather Checkpoint Interval</label>
+              <select
+                value={checkpointInterval}
+                onChange={e => setCheckpointInterval(e.target.value)}
+              >
+                <option value="10">Every 10 miles</option>
+                <option value="25">Every 25 miles</option>
+                <option value="50">Every 50 miles</option>
+              </select>
+            </div>
+
+          </div>
+
+          <button
+            className="journey-submit"
+            onClick={handlePlanRoute}
+            disabled={loading}
           >
-            <option value="10">Every 10 miles</option>
-            <option value="25">Every 25 miles</option>
-            <option value="50">Every 50 miles</option>
-          </select>
-
-          <button onClick={handlePlanRoute} disabled={loading}>
             {loading ? 'Calculating Routes...' : 'Check Safe Route →'}
           </button>
 
@@ -416,15 +424,21 @@ function App() {
           {routes.length > 0 && (
             <div className="info-card journey-details">
               <h3>Journey Details</h3>
-              <p><strong>Route:</strong> {source} → {destination}</p>
+
+              <p>
+                <strong>Route:</strong> {source} → {destination}
+              </p>
+
               <p>
                 <strong>Departure:</strong>{' '}
                 {departureDateTime.replace('T', ' ')}
               </p>
+
               <p>
                 <strong>Truck Load:</strong>{' '}
                 {Number(loadWeight).toLocaleString()} lb
               </p>
+
               <p>
                 <strong>Checkpoint Interval:</strong>{' '}
                 {checkpointInterval} miles
@@ -460,7 +474,9 @@ function App() {
                     {route.recommended ? ' ⭐ Recommended' : ''}
                   </h3>
 
-                  <p><strong>Distance:</strong> {route.distance_km} km</p>
+                  <p>
+                    <strong>Distance:</strong> {route.distance_km} km
+                  </p>
 
                   <p>
                     <strong>Travel Time:</strong>{' '}
