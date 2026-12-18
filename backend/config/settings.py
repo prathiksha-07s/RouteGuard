@@ -15,11 +15,14 @@ load_dotenv(BASE_DIR / '.env')
 
 
 # Security settings
-SECRET_KEY = 'django-insecure-!o!(hp9-1#u@hxpgm3l(p(#)l=obt9vu-wxnm^d)m4+41z#ybb'
+SECRET_KEY = os.getenv('DJANGO_SECRET_KEY', 'django-insecure-local-development-key')
 
-DEBUG = True
+DEBUG = os.getenv('DEBUG', 'True').lower() == 'true'
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = os.getenv(
+    'ALLOWED_HOSTS',
+    'localhost,127.0.0.1'
+).split(',')
 
 
 # OpenRouteService / HeiGIT API Key
