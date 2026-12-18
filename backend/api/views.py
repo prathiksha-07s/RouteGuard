@@ -111,6 +111,7 @@ def safe_float(value, default=None):
 
 
 
+
 def geocode_location(location):
     api_key = get_geoapify_api_key()
 
@@ -119,13 +120,22 @@ def geocode_location(location):
             "Geoapify API key is not configured on the backend."
         )
 
+    search_location = location.strip()
+
+    params = {
+        "text": search_location,
+        "format": "json",
+        "limit": 10,
+        "apiKey": api_key,
+    }
+
+    # Prioritize India for ambiguous place names.
+    # Geoapify can still return worldwide results.
+    params["bias"] = "countrycode:in"
+
     response = requests.get(
         GEOAPIFY_GEOCODE_URL,
-        params={
-            "text": location.strip(),
-            "format": "json",
-            "apiKey": api_key,
-        },
+        params=params,
         timeout=20,
     )
 
@@ -154,6 +164,7 @@ def geocode_location(location):
         )
 
     return [longitude, latitude]
+
 
 
 
