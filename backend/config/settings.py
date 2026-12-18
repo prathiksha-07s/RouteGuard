@@ -26,8 +26,7 @@ ALLOWED_HOSTS = os.getenv(
 
 
 # OpenRouteService / HeiGIT API Key
-ORS_API_KEY = os.getenv('ORS_API_KEY')
-
+GEOAPIFY_API_KEY = os.getenv('GEOAPIFY_API_KEY')
 
 # Application definition
 INSTALLED_APPS = [
