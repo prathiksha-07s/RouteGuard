@@ -37,8 +37,10 @@ MAX_FORECAST_DIFFERENCE_SECONDS = 1800
 
 def api_error(message, status=400, details=None):
     payload = {"status": "error", "message": message}
+
     if details is not None:
         payload["details"] = str(details)[:2000]
+
     return JsonResponse(payload, status=status)
 
 
@@ -59,9 +61,11 @@ def geocode_location(location):
         headers={"Authorization": settings.ORS_API_KEY},
         timeout=20,
     )
+
     response.raise_for_status()
 
     features = response.json().get("features", [])
+
     if not features:
         raise ValueError(f"Location not found: {location}")
 
@@ -859,6 +863,26 @@ def plan_route(request):
             status_code,
             details[:2000],
         )
+
+        try:
+            error_data = error.response.json()
+        except (ValueError, AttributeError):
+            error_data = {}
+
+        error_text = str(error_data).lower()
+
+        if (
+            "daily api request limit exceeded" in error_text
+            or "daily limit" in error_text
+        ):
+            return api_error(
+                "The live routing service has reached its daily request limit. Please try again tomorrow.",
+                429,
+                {
+                    "service": "OpenRouteService",
+                    "live_routing": False,
+                },
+            )
 
         return api_error(
             "An external API rejected the request.",
