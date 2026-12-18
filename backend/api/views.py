@@ -21,7 +21,7 @@ GEOAPIFY_GEOCODE_URL = "https://api.geoapify.com/v1/geocode/search"
 GEOAPIFY_ROUTING_URL = "https://api.geoapify.com/v1/routing"
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 
-ROUTING_MODE = "heavy_truck"
+ROUTING_MODE = "truck"
 
 ROUTE_VARIANTS = [
     {"name": "Balanced", "type": "balanced"},
@@ -109,6 +109,8 @@ def safe_float(value, default=None):
 # GEOAPIFY GEOCODING
 # ============================================================
 
+
+
 def geocode_location(location):
     api_key = get_geoapify_api_key()
 
@@ -120,7 +122,7 @@ def geocode_location(location):
     response = requests.get(
         GEOAPIFY_GEOCODE_URL,
         params={
-            "text": location,
+            "text": location.strip(),
             "format": "json",
             "apiKey": api_key,
         },
@@ -152,6 +154,8 @@ def geocode_location(location):
         )
 
     return [longitude, latitude]
+
+
 
 
 # ============================================================
